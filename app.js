@@ -57,7 +57,34 @@ const state = {
   facing: "user",    // requested lens: "user" (front) | "environment" (rear)
   mirrored: true,     // front preview is mirrored, rear is not
   switching: false,
+  running: false,     // rAF loop alive (paused while the tab is hidden)
+  lastDetect: 0,      // ms timestamp of the last face detection pass
+  lastDraw: 0,        // ms timestamp of the last overlay repaint
 };
+
+/* ------------------------------------------------------------------ */
+/* performance profile: stay friendly to weak phones                   */
+/* ------------------------------------------------------------------ */
+const cores = navigator.hardwareConcurrency || 4;
+const memory = navigator.deviceMemory || 4;
+const coarse = window.matchMedia?.("(pointer: coarse)")?.matches || false;
+const smallScreen = Math.min(window.innerWidth, window.innerHeight) <= 560;
+const LOW = cores <= 4 || memory <= 4 || (coarse && smallScreen);
+
+const perf = {
+  low: LOW,
+  dprCap: LOW ? 1.5 : 2,        // canvas backing scale
+  detectMs: LOW ? 90 : 45,      // face detection cadence (~11 / ~22 fps)
+  detWidth: LOW ? 256 : 320,    // width of the frame the detector actually sees
+  drawMs: LOW ? 33 : 0,         // overlay repaint cadence (30 fps cap when low)
+  hudMs: LOW ? 200 : 0,         // how often the DOM readouts get rewritten
+};
+
+if (perf.low) document.body.classList.add("lowfx");
+
+/* cached HUD values so we only touch the DOM when something changed */
+const hud = { count: -1, conf: -1, status: "", clock: "", locked: null, emf: -1, gain: -1 };
+let hudStamp = 0;
 
 /* activity log */
 const LOG_LIMIT = 60;
@@ -174,7 +201,7 @@ function layout() {
   frame.style.width = cssW + "px";
   frame.style.height = cssH + "px";
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, perf.dprCap);
   canvas.width = Math.max(1, Math.round(cssW * dpr));
   canvas.height = Math.max(1, Math.round(cssH * dpr));
 
@@ -220,10 +247,15 @@ const LENS = {
 
 function cameraSize() {
   const portrait = window.innerHeight >= window.innerWidth;
-  return {
-    width: { ideal: portrait ? 720 : 1280 },
-    height: { ideal: portrait ? 1280 : 720 },
-  };
+  // weak phones get a smaller sensor stream: less decode, less GPU work
+  if (perf.low) {
+    return portrait
+      ? { width: { ideal: 540 }, height: { ideal: 960 } }
+      : { width: { ideal: 960 }, height: { ideal: 540 } };
+  }
+  return portrait
+    ? { width: { ideal: 720 }, height: { ideal: 1280 } }
+    : { width: { ideal: 1280 }, height: { ideal: 720 } };
 }
 
 async function openCamera(facing) {
@@ -379,17 +411,22 @@ async function start() {
 }
 
 function setStatus(text) {
+  if (text === hud.status) return;
+  hud.status = text;
   statusEl.textContent = text;
 }
 
 /* ------------------------------------------------------------------ */
 /* main loop                                                           */
 /* ------------------------------------------------------------------ */
-function loop() {
+function loop(now) {
   if (!state.live) return;
+  if (document.hidden) {
+    state.running = false; // the visibilitychange handler restarts us
+    return;
+  }
+  state.running = true;
   requestAnimationFrame(loop);
-
-  const now = performance.now();
 
   // fps counter
   state.frames++;
@@ -402,40 +439,75 @@ function loop() {
 
   if (video.readyState < 2) return;
 
-  if (video.currentTime !== state.lastVideoTime && state.detector) {
+  // face detection does not need every frame — throttle it
+  if (
+    state.detector &&
+    video.currentTime !== state.lastVideoTime &&
+    now - state.lastDetect >= perf.detectMs
+  ) {
+    state.lastDetect = now;
     state.lastVideoTime = video.currentTime;
-    let detections = [];
-    try {
-      const res = state.detector.detectForVideo(video, now);
-      detections = res?.detections || [];
-    } catch (err) {
-      console.warn("detect error", err);
+
+    const frame = grabDetectionFrame();
+    if (frame) {
+      let detections = [];
+      try {
+        const res = state.detector.detectForVideo(frame.source, now);
+        detections = res?.detections || [];
+      } catch (err) {
+        console.warn("detect error", err);
+      }
+      applyDetections(detections, now, frame.k);
     }
-    applyDetections(detections, now);
   }
 
-  draw(now);
+  // the overlay can repaint slower than the video without looking broken
+  if (!perf.low || now - state.lastDraw >= perf.drawMs) {
+    state.lastDraw = now;
+    draw(now);
+  }
+}
+
+/* the detector reads a small copy of the frame: much less work per pass */
+const det = document.createElement("canvas");
+const detCtx = det.getContext("2d", { alpha: false });
+
+function grabDetectionFrame() {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const s = Math.min(1, perf.detWidth / vw);
+  const w = Math.max(1, Math.round(vw * s));
+  const h = Math.max(1, Math.round(vh * s));
+  if (det.width !== w || det.height !== h) {
+    det.width = w;
+    det.height = h;
+  }
+  detCtx.drawImage(video, 0, 0, w, h);
+  return { source: det, k: vw / w };
 }
 
 /* ------------------------------------------------------------------ */
 /* tracking: mirror + smooth boxes                                     */
 /* ------------------------------------------------------------------ */
-function applyDetections(detections, now) {
+function applyDetections(detections, now, k = 1) {
   const vw = video.videoWidth;
   const next = detections.map((d) => {
     const b = d.boundingBox || {};
     const score = d.categories?.[0]?.score ?? 0.5;
-    const w = b.width || 0;
-    const h = b.height || 0;
+    // k scales boxes from the downscaled detection frame back to video pixels
+    const w = (b.width || 0) * k;
+    const h = (b.height || 0) * k;
     const view = state.view || { scale: 1, ox: 0, oy: 0 };
     // the front lens is previewed mirrored, so flip x into display space;
     // the rear lens is not mirrored. then map video pixels onto the on-screen
     // canvas, since full-bleed screens crop
-    const x0 = b.originX || 0;
+    const x0 = (b.originX || 0) * k;
+    const y0 = (b.originY || 0) * k;
     const mx = state.mirrored ? vw - x0 - w : x0;
     return {
       x: mx * view.scale + view.ox,
-      y: (b.originY || 0) * view.scale + view.oy,
+      y: y0 * view.scale + view.oy,
       w: w * view.scale,
       h: h * view.scale,
       score,
@@ -531,23 +603,57 @@ function draw(now) {
   drawFrameCorners(vw, vh, u);
 
   // HUD sync
-  document.body.classList.toggle("locked", targets.length > 0);
-  countEl.textContent = String(targets.length);
-  const pct = Math.round(state.confidence * 100);
-  confEl.textContent = targets.length ? pct + "%" : "--%";
-  confBar.style.width = (targets.length ? Math.max(8, pct) : 0) + "%";
+  syncHud(now);
+}
 
-  const d = new Date();
-  clockEl.textContent = d.toTimeString().slice(0, 8);
+/* DOM readouts: throttled, and only written when the value changed */
+function syncHud(now) {
+  if (perf.hudMs && now - hudStamp < perf.hudMs) return;
+  hudStamp = now;
+
+  const targets = state.targets;
+  const n = targets.length;
+  const locked = n > 0;
+
+  if (locked !== hud.locked) {
+    hud.locked = locked;
+    document.body.classList.toggle("locked", locked);
+  }
+
+  if (n !== hud.count) {
+    hud.count = n;
+    countEl.textContent = String(n);
+  }
+
+  const pct = Math.round(state.confidence * 100);
+  const shown = locked ? Math.max(8, pct) : -1;
+  if (shown !== hud.conf) {
+    hud.conf = shown;
+    confEl.textContent = locked ? pct + "%" : "--%";
+    confBar.style.width = (locked ? Math.max(8, pct) : 0) + "%";
+  }
+
+  const time = new Date().toTimeString().slice(0, 8);
+  if (time !== hud.clock) {
+    hud.clock = time;
+    clockEl.textContent = time;
+  }
 
   // EMF reacts to presence, GAIN idles with a little noise
   const lit = Math.round(state.confidence * emfPips.length);
-  emfPips.forEach((p, i) => p.classList.toggle("on", i < lit));
+  if (lit !== hud.emf) {
+    hud.emf = lit;
+    emfPips.forEach((p, i) => p.classList.toggle("on", i < lit));
+  }
   const noise = 2 + Math.round(Math.abs(Math.sin(now / 700)) * 2);
-  gainPips.forEach((p, i) => p.classList.toggle("on", i < noise + lit * 0.3));
+  const gainLit = Math.round(noise + lit * 0.3);
+  if (gainLit !== hud.gain) {
+    hud.gain = gainLit;
+    gainPips.forEach((p, i) => p.classList.toggle("on", i < gainLit));
+  }
 
-  if (targets.length) {
-    setStatus(targets.length === 1 ? "SIGNAL LOCKED" : targets.length + " SIGNALS LOCKED");
+  if (locked) {
+    setStatus(n === 1 ? "SIGNAL LOCKED" : n + " SIGNALS LOCKED");
   } else {
     setStatus(state.detector ? "SCANNING FOR RESIDUAL PRESENCE" : "SENSOR WARMING UP…");
   }
@@ -630,7 +736,7 @@ function drawLock(t, index, u, now) {
   ctx.save();
   ctx.strokeStyle = color;
   ctx.shadowColor = color;
-  ctx.shadowBlur = 12 * u;
+  ctx.shadowBlur = perf.low ? 0 : 12 * u;
   ctx.lineWidth = 2 * u;
 
   // thin full rectangle
@@ -687,12 +793,20 @@ function drawLock(t, index, u, now) {
 
   // scan bar inside the box, sweeping down
   const barY = y + ((now / 6) % h);
-  const grad = ctx.createLinearGradient(0, barY - 10 * u, 0, barY + 10 * u);
-  grad.addColorStop(0, "rgba(123,255,185,0)");
-  grad.addColorStop(0.5, "rgba(123,255,185,0.35)");
-  grad.addColorStop(1, "rgba(123,255,185,0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(x, barY - 10 * u, w, 20 * u);
+  if (perf.low) {
+    // a flat band instead of a fresh gradient every frame
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = GREEN;
+    ctx.fillRect(x, barY - 10 * u, w, 20 * u);
+    ctx.globalAlpha = 1;
+  } else {
+    const grad = ctx.createLinearGradient(0, barY - 10 * u, 0, barY + 10 * u);
+    grad.addColorStop(0, "rgba(123,255,185,0)");
+    grad.addColorStop(0.5, "rgba(123,255,185,0.35)");
+    grad.addColorStop(1, "rgba(123,255,185,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, barY - 10 * u, w, 20 * u);
+  }
 
   ctx.restore();
 }
@@ -702,6 +816,17 @@ function drawLock(t, index, u, now) {
 /* ------------------------------------------------------------------ */
 startBtn.addEventListener("click", start);
 flipBtn.addEventListener("click", switchLens);
+
+// stop burning battery while the tab sits in the background
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !state.live || state.running) return;
+  state.lastVideoTime = -1;
+  state.lastDetect = 0;
+  state.lastDraw = 0;
+  state.frames = 0;
+  state.fpsStamp = performance.now();
+  requestAnimationFrame(loop);
+});
 
 nightBtn.addEventListener("click", () => {
   state.night = !state.night;
