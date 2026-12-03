@@ -25,6 +25,7 @@ const emfEl = $("emf");
 const gainEl = $("gain");
 const soundBtn = $("soundBtn");
 const nightBtn = $("nightBtn");
+const flipBtn = $("flipBtn");
 const logList = $("logList");
 const logFoot = $("logFoot");
 const clearLog = $("clearLog");
@@ -52,6 +53,10 @@ const state = {
   peak: 0,            // best confidence during the current lock
   lockedAt: 0,
   session: { contacts: 0, peak: 0 },
+  stream: null,       // active MediaStream
+  facing: "user",    // requested lens: "user" (front) | "environment" (rear)
+  mirrored: true,     // front preview is mirrored, rear is not
+  switching: false,
 };
 
 /* activity log */
@@ -206,6 +211,116 @@ async function createDetector() {
 }
 
 /* ------------------------------------------------------------------ */
+/* camera: front/back lens switching                                   */
+/* ------------------------------------------------------------------ */
+const LENS = {
+  user: { label: "FRONT LENS", hint: "MIRRORING ENGAGED" },
+  environment: { label: "REAR LENS", hint: "MIRRORING DISABLED" },
+};
+
+function cameraSize() {
+  const portrait = window.innerHeight >= window.innerWidth;
+  return {
+    width: { ideal: portrait ? 720 : 1280 },
+    height: { ideal: portrait ? 1280 : 720 },
+  };
+}
+
+async function openCamera(facing) {
+  const size = cameraSize();
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: facing }, ...size },
+      audio: false,
+    });
+  } catch (err) {
+    // some handsets reject a facingMode constraint outright — fall back to
+    // picking the lens by device id (labels exist once permission is granted)
+    if (err?.name !== "OverconstrainedError" && err?.name !== "NotFoundError") throw err;
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    const cams = devices.filter((d) => d.kind === "videoinput" && d.deviceId);
+    if (cams.length < 2) throw err;
+    const want = facing === "environment" ? /back|rear|environment/i : /front|user|face/i;
+    const match = cams.find((d) => want.test(d.label)) ||
+      (facing === "environment" ? cams[cams.length - 1] : cams[0]);
+    return await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: match.deviceId }, ...size },
+      audio: false,
+    });
+  }
+}
+
+function applyMirror() {
+  document.body.classList.toggle("mirrored", state.mirrored);
+  flipBtn.textContent = state.mirrored ? "⇄ REAR" : "⇄ FRONT";
+  flipBtn.title = state.mirrored ? "Switch to rear camera" : "Switch to front camera";
+}
+
+function attachStream(stream, facing) {
+  state.stream = stream;
+  state.facing = facing;
+  // trust the track's own report when the browser gives one
+  const actual = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+  state.mirrored = actual ? actual === "user" : facing === "user";
+  video.srcObject = stream;
+  applyMirror();
+}
+
+async function switchLens() {
+  if (!state.live || state.switching) return;
+  state.switching = true;
+  flipBtn.disabled = true;
+
+  const from = state.facing;
+  const to = from === "user" ? "environment" : "user";
+  setStatus("RE-ALIGNING OPTIC…");
+
+  try {
+    // the camera is exclusive on phones: release it before asking for the other
+    state.stream?.getTracks().forEach((t) => t.stop());
+    state.stream = null;
+
+    const stream = await openCamera(to);
+    attachStream(stream, to);
+    await video.play();
+
+    // boxes measured on the old lens would land in the wrong place
+    state.targets = [];
+    state.lastVideoTime = -1;
+    state.locked = false;
+    state.count = 0;
+    state.confidence = 0;
+    state.peak = 0;
+    layout();
+
+    logEvent("sys", "OPTIC SWITCH → " + LENS[to].label, LENS[to].hint);
+    tone(to === "user" ? 520 : 300, 0.1, "sine", 0.05, to === "user" ? 900 : 220);
+  } catch (err) {
+    console.error(err);
+    logEvent("lost", "OPTIC SWITCH FAILED", "NO SECOND LENS AVAILABLE");
+    // don't leave the scanner blind: reopen the lens we came from
+    try {
+      const stream = await openCamera(from);
+      attachStream(stream, from);
+      await video.play();
+      layout();
+    } catch (err2) {
+      console.error(err2);
+      state.live = false;
+      document.body.classList.remove("live");
+      screen.classList.remove("gone");
+      startBtn.disabled = false;
+      startBtn.textContent = "TRY AGAIN";
+      blurb.classList.add("error");
+      blurb.textContent = "The camera could not be re-opened. Reload the page and try again.";
+    }
+  } finally {
+    state.switching = false;
+    flipBtn.disabled = false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* boot                                                                */
 /* ------------------------------------------------------------------ */
 async function start() {
@@ -219,16 +334,8 @@ async function start() {
       throw new Error("This browser does not expose a camera API. Try Chrome or Edge.");
     }
 
-    const portrait = window.innerHeight >= window.innerWidth;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: "user",
-        width: { ideal: portrait ? 720 : 1280 },
-        height: { ideal: portrait ? 1280 : 720 },
-      },
-      audio: false,
-    });
-    video.srcObject = stream;
+    const stream = await openCamera(state.facing);
+    attachStream(stream, state.facing);
     await video.play();
 
     // audio can only start after a user gesture; start() is one
@@ -247,6 +354,7 @@ async function start() {
     screen.classList.add("gone");
     soundBtn.hidden = false;
     nightBtn.hidden = false;
+    flipBtn.hidden = false;
     setStatus("SCANNING FOR RESIDUAL PRESENCE");
     logEvent("sys", "SENSOR ONLINE", "OPTICAL FACE TRACKING ACTIVE");
     tone(320, 0.12, "sawtooth", 0.05, 880);
@@ -320,10 +428,13 @@ function applyDetections(detections, now) {
     const w = b.width || 0;
     const h = b.height || 0;
     const view = state.view || { scale: 1, ox: 0, oy: 0 };
-    // video is displayed mirrored, so flip x into display space, then map
-    // video pixels onto the on-screen canvas (full-bleed screens crop)
+    // the front lens is previewed mirrored, so flip x into display space;
+    // the rear lens is not mirrored. then map video pixels onto the on-screen
+    // canvas, since full-bleed screens crop
+    const x0 = b.originX || 0;
+    const mx = state.mirrored ? vw - x0 - w : x0;
     return {
-      x: (vw - (b.originX || 0) - w) * view.scale + view.ox,
+      x: mx * view.scale + view.ox,
       y: (b.originY || 0) * view.scale + view.oy,
       w: w * view.scale,
       h: h * view.scale,
@@ -590,6 +701,7 @@ function drawLock(t, index, u, now) {
 /* wiring                                                              */
 /* ------------------------------------------------------------------ */
 startBtn.addEventListener("click", start);
+flipBtn.addEventListener("click", switchLens);
 
 nightBtn.addEventListener("click", () => {
   state.night = !state.night;
