@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#03080a" />
+<title>SPECTRE-CAM // Residual Presence Scanner</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="frame" id="frame">
+      <video id="cam" playsinline autoplay muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+
+    <div class="fx grain"></div>
+    <div class="fx scanlines"></div>
+    <div class="fx vignette"></div>
+    <div class="fx ir" id="ir"></div>
+    <div class="fx sweep" id="sweep"></div>
+
+    <header class="hud top">
+      <div class="brand"><span class="led"></span>SPECTRE&#8209;CAM <small>v0.9</small></div>
+      <div class="meta">
+        <span id="fps">-- FPS</span>
+        <span id="clock">--:--:--</span>
+      </div>
+    </header>
+
+    <aside class="hud side">
+      <div class="gauge"><span>EMF</span><div class="pips" id="emf"></div></div>
+      <div class="gauge"><span>GAIN</span><div class="pips" id="gain"></div></div>
+    </aside>
+
+    <footer class="hud bottom">
+      <div class="status"><span class="dot" id="dot"></span><span id="status">STANDBY</span></div>
+      <div class="readout">
+        <span class="label">LOCK</span>
+        <div class="bar"><i id="confBar"></i></div>
+        <span id="conf">--%</span>
+      </div>
+      <div class="readout">
+        <span class="label">ENTITIES</span>
+        <span class="count" id="count">0</span>
+      </div>
+      <div class="readout">
+        <span class="label">CONTACTS</span>
+        <span class="count" id="contacts">0</span>
+      </div>
+    </footer>
+
+    <aside class="log" id="log">
+      <div class="log-head">
+        <span>ACTIVITY LOG</span>
+        <button id="clearLog" class="mini" title="Clear activity log">CLR</button>
+      </div>
+      <ol id="logList"></ol>
+      <p class="log-foot" id="logFoot">NO CONTACTS RECORDED</p>
+    </aside>
+  </div>
+
+  <div class="screen" id="screen">
+    <div class="card">
+      <div class="sigil">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="34" />
+          <circle cx="50" cy="50" r="22" />
+          <path d="M50 6v14M50 80v14M6 50h14M80 50h14" />
+          <circle cx="50" cy="50" r="5" class="core" />
+        </svg>
+      </div>
+      <h1>SPECTRE&#8209;CAM</h1>
+      <p class="sub">Residual presence scanner &middot; optical face tracking</p>
+      <p class="blurb" id="blurb">
+        Point the lens at a living target. The tracker will lock a containment
+        frame around any face it finds. No footage leaves your device.
+      </p>
+      <button id="startBtn" class="btn">ACTIVATE CAMERA</button>
+      <p class="fine">Requires camera permission. Works best in decent light.</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="nightBtn" class="sound" title="Toggle night vision" hidden>&#9680; NIGHT VISION</button>
+    <button id="soundBtn" class="sound" title="Toggle audio" hidden>&#9834; ON</button>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
