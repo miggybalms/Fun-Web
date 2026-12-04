@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#06060c" />
+<title>DUSK SURVIVORS</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <div class="hud" id="hud" hidden>
+    <div class="hud-left">
+      <div class="hud-row">
+        <span class="lvl">LV <b id="hudLevel">1</b></span>
+        <span class="kills" id="hudKills">0 KILLS</span>
+      </div>
+      <div class="bar xp"><i id="xpBar"></i></div>
+      <div class="bar hp"><i id="hpBar"></i><span id="hpText">100 / 100</span></div>
+    </div>
+    <div class="hud-center">
+      <div class="timer" id="hudTime">00:00</div>
+      <div class="wave" id="hudWave">WAVE 1</div>
+    </div>
+    <div class="hud-right">
+      <button id="muteBtn" class="icon-btn" type="button" title="Toggle sound" aria-label="Toggle sound">SND&#8202;ON</button>
+    </div>
+  </div>
+
+  <div class="stick" id="stick" aria-hidden="true"><div class="knob" id="knob"></div></div>
+
+  <section class="overlay" id="startScreen">
+    <div class="panel">
+      <p class="eyebrow">Neon dungeon · roguelite</p>
+      <h1>DUSK<br />SURVIVORS</h1>
+      <p class="sub">You never aim. Your weapon does. Just keep moving.</p>
+
+      <div class="stats">
+        <div><span>BEST TIME</span><b id="statBestTime">00:00</b></div>
+        <div><span>BEST KILLS</span><b id="statBestKills">0</b></div>
+        <div><span>GOLD</span><b id="statGold" class="gold">0</b></div>
+      </div>
+
+      <div class="shop-head">
+        <span>PERMANENT BOONS</span>
+        <small id="shopHint">gold carries between runs</small>
+      </div>
+      <div class="shop" id="shop"></div>
+
+      <button class="big-btn" id="startBtn" type="button">DESCEND</button>
+      <p class="hint">WASD / arrows to move &middot; joystick on touch &middot; upgrades on level up</p>
+    </div>
+  </section>
+
+  <section class="overlay" id="upgradeScreen" hidden>
+    <div class="panel">
+      <p class="eyebrow">Level up</p>
+      <h2 class="pick-title">CHOOSE A BOON</h2>
+      <div class="cards" id="cards"></div>
+    </div>
+  </section>
+
+  <section class="overlay" id="overScreen" hidden>
+    <div class="panel">
+      <p class="eyebrow danger">Signal lost</p>
+      <h1 class="small">YOU<br />PERISHED</h1>
+      <div class="stats">
+        <div><span>TIME</span><b id="overTime">00:00</b></div>
+        <div><span>KILLS</span><b id="overKills">0</b></div>
+        <div><span>LEVEL</span><b id="overLevel">1</b></div>
+      </div>
+      <p class="gold-line">+<b id="overGold">0</b> GOLD EARNED <span id="overBest"></span></p>
+      <div class="row-btns">
+        <button class="big-btn" id="retryBtn" type="button">AGAIN</button>
+        <button class="big-btn ghost" id="menuBtn" type="button">CAMP</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="game.js"></script>
+</body>
+</html>
