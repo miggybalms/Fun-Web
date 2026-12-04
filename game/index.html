@@ -50,8 +50,24 @@
       </div>
       <div class="shop" id="shop"></div>
 
+      <div class="input-pick" id="inputPick" hidden>
+        <div class="shop-head">
+          <span>HOW ARE YOU PLAYING?</span>
+          <small>asked once, saved on this device</small>
+        </div>
+        <div class="pick-row">
+          <button class="pick-btn" id="pickTouch" type="button"><b>TOUCHSCREEN</b><span>joystick on the left</span></button>
+          <button class="pick-btn" id="pickKeys" type="button"><b>KEYBOARD</b><span>WASD / arrows</span></button>
+        </div>
+      </div>
+
+      <p class="input-line" id="inputLine" hidden>
+        INPUT &middot; <b id="inputLabel">KEYBOARD</b>
+        <button class="link-btn" id="inputChange" type="button">CHANGE</button>
+      </p>
+
       <button class="big-btn" id="startBtn" type="button">DESCEND</button>
-      <p class="hint">WASD / arrows to move &middot; joystick on touch &middot; upgrades on level up</p>
+      <p class="hint" id="ctrlHint">&nbsp;</p>
     </div>
   </section>
 

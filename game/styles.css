@@ -91,7 +91,8 @@ canvas#game{display:block;position:fixed;inset:0;width:100%;height:100%}
   box-shadow:0 0 20px rgba(99,246,255,.45);
   will-change:transform;
 }
-@media (pointer: coarse){ .stick{display:block} }
+body.input-touch .stick{display:block}
+body.input-touch .panel{width:min(560px,100%)}
 
 /* ---------------- overlays ---------------- */
 .overlay{
@@ -179,7 +180,34 @@ h1.small{font-size:clamp(24px,7vw,34px)}
   box-shadow:none;margin-top:8px;
 }
 .big-btn.ghost:hover{border-color:rgba(99,246,255,.6);color:var(--cyan)}
-.hint{margin:12px 0 0;font-size:9px;letter-spacing:.1em;color:#5c6478}
+.hint{margin:12px 0 0;font-size:9px;letter-spacing:.1em;color:#5c6478;min-height:12px}
+
+/* ---------------- input mode picker ---------------- */
+.input-pick{margin-bottom:16px}
+.pick-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.pick-btn{
+  font-family:inherit;cursor:pointer;text-align:left;
+  padding:12px 13px;border-radius:10px;
+  color:var(--ink);background:rgba(255,255,255,.03);
+  border:1px solid rgba(255,255,255,.13);
+  transition:border-color .14s,background .14s,transform .12s;
+}
+.pick-btn b{display:block;font-size:11px;letter-spacing:.18em;font-weight:600}
+.pick-btn span{display:block;margin-top:4px;font-size:9px;letter-spacing:.06em;color:#78839a}
+.pick-btn:hover,.pick-btn:focus-visible{outline:none;border-color:rgba(99,246,255,.65);background:rgba(99,246,255,.07)}
+.pick-btn:active{transform:scale(.985)}
+.pick-btn.suggest{border-color:rgba(99,246,255,.5);box-shadow:0 0 0 1px rgba(99,246,255,.12) inset}
+.input-line{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  margin:0 0 10px;font-size:9px;letter-spacing:.18em;color:#5c6478;
+}
+.input-line b{color:var(--cyan);letter-spacing:.16em}
+.link-btn{
+  font-family:inherit;font-size:9px;letter-spacing:.16em;cursor:pointer;
+  color:var(--dim);background:none;border:none;border-bottom:1px solid rgba(255,255,255,.22);
+  padding:0 0 2px;
+}
+.link-btn:hover{color:var(--cyan);border-color:rgba(99,246,255,.6)}
 
 .gold-line{
   margin:14px 0 6px;font-size:11px;letter-spacing:.16em;color:var(--dim);

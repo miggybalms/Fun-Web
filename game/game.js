@@ -13,6 +13,7 @@
     bestKills: 0,
     gold: 0,
     muted: false,
+    input: "",
     shop: { vit: 0, swift: 0, magnet: 0, power: 0 },
   };
 
@@ -128,6 +129,7 @@
     { id: "speed", name: "LIGHT STEP", icon: "➤", desc: "+20% move speed", max: 6, apply: (p) => { p.speed *= 1.2; } },
     { id: "magnet", name: "GRAVITY WELL", icon: "◎", desc: "+35% pickup radius", max: 5, apply: (p) => { p.magnet *= 1.35; } },
     { id: "aura", name: "GARLIC HALO", icon: "◯", desc: "burning ring around you", max: 6, apply: (p) => { p.aura += 1; } },
+    { id: "shield", name: "ORBIT WARD", icon: "✥", desc: "a shield circles you blocking hits — spins faster each level", max: 6, apply: (p) => { p.shield += 1; } },
     { id: "heal", name: "BLOOD TITHE", icon: "+", desc: "+25 max HP, heal 50%", max: 9, apply: (p) => { p.maxHp += 25; p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.5); } },
     { id: "dmg", name: "HARD ROUNDS", icon: "▲", desc: "+30% damage", max: 8, apply: (p) => { p.dmg *= 1.3; } },
     { id: "pierce", name: "RAIL PIERCE", icon: "⇉", desc: "shots pass through +1 enemy", max: 3, apply: (p) => { p.pierce += 1; } },
@@ -199,6 +201,13 @@
     overGold: $("overGold"),
     overBest: $("overBest"),
     startBtn: $("startBtn"),
+    ctrlHint: $("ctrlHint"),
+    inputPick: $("inputPick"),
+    inputLine: $("inputLine"),
+    inputLabel: $("inputLabel"),
+    inputChange: $("inputChange"),
+    pickTouch: $("pickTouch"),
+    pickKeys: $("pickKeys"),
     retryBtn: $("retryBtn"),
     menuBtn: $("menuBtn"),
     stick: $("stick"),
@@ -259,6 +268,8 @@
         pierce: 0,
         aura: 0,
         auraT: 0,
+        shield: 0,
+        shieldAng: 0,
         iframe: 0,
         facing: 1,
         hitFlash: 0,
@@ -322,6 +333,55 @@
     el.statGold.textContent = String(save.gold);
     el.muteBtn.innerHTML = save.muted ? "SND&#8202;OFF" : "SND&#8202;ON";
     renderShop();
+    restoreInputMode();
+  }
+
+  /* ---------------- input mode (touch or keyboard) ---------------- */
+  function showInputPick() {
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    el.pickTouch.classList.toggle("suggest", coarse);
+    el.pickKeys.classList.toggle("suggest", !coarse);
+    el.inputPick.hidden = false;
+    el.inputLine.hidden = true;
+    el.startBtn.hidden = true;
+    el.ctrlHint.textContent = "\u00a0";
+  }
+
+  function applyInputMode(mode) {
+    const touch = mode === "touch";
+    document.body.classList.toggle("input-touch", touch);
+    document.body.classList.toggle("input-keys", !touch);
+
+    joy.active = false;
+    joy.x = 0;
+    joy.y = 0;
+    joy.id = null;
+    el.knob.style.transform = "translate(-50%,-50%)";
+
+    el.inputPick.hidden = true;
+    el.inputLine.hidden = false;
+    el.inputLabel.textContent = touch ? "TOUCHSCREEN" : "KEYBOARD";
+    el.startBtn.hidden = false;
+    el.ctrlHint.textContent = touch
+      ? "left joystick to move \u00b7 upgrades on level up"
+      : "WASD / arrows to move \u00b7 upgrades on level up";
+  }
+
+  function restoreInputMode() {
+    if (save.input === "touch" || save.input === "keyboard") {
+      applyInputMode(save.input);
+    } else {
+      applyInputMode("keyboard");
+      showInputPick();
+    }
+  }
+
+  function pickInput(mode) {
+    save.input = mode;
+    persist();
+    applyInputMode(mode);
+    Sound.init();
+    Sound.buy();
   }
 
   function renderShop() {
@@ -480,6 +540,7 @@
       dmg: t.dmg,
       xp: t.xp,
       hitCd: 0,
+      shieldCd: 0,
       flash: 0,
       dashT: 0,
       dashCd: rand(1.8, 3.4),
@@ -559,6 +620,56 @@
     if (p.hp <= 0) {
       p.hp = 0;
       endRun();
+    }
+  }
+
+  /* ---------------- orbiting shield ---------------- */
+  function shieldInfo(p) {
+    return {
+      count: p.shield >= 5 ? 3 : p.shield >= 3 ? 2 : 1,
+      radius: 40,
+      spin: 2.0 + p.shield * 1.35,
+      orbR: 12 + p.shield * 0.9,
+    };
+  }
+
+  function shieldPoints(p, info) {
+    const pts = [];
+    for (let i = 0; i < info.count; i++) {
+      const a = p.shieldAng + (i * TAU) / info.count;
+      pts.push([p.x + Math.cos(a) * info.radius, p.y + Math.sin(a) * info.radius]);
+    }
+    return pts;
+  }
+
+  function updateShield(dt) {
+    const p = run.player;
+    if (!p.shield) return;
+    const info = shieldInfo(p);
+    p.shieldAng = (p.shieldAng + info.spin * dt) % TAU;
+    const pts = shieldPoints(p, info);
+
+    for (let k = 0; k < pts.length; k++) {
+      const sx = pts[k][0];
+      const sy = pts[k][1];
+      for (let i = 0; i < run.enemies.length; i++) {
+        const e = run.enemies[i];
+        if (e.dead) continue;
+        let dx = e.x - sx;
+        let dy = e.y - sy;
+        const min = info.orbR + e.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > min * min || d2 < 0.0001) continue;
+        const d = Math.sqrt(d2);
+        // shove the body out of the plate so it can't reach you
+        e.x += (dx / d) * (min - d);
+        e.y += (dy / d) * (min - d);
+        if (e.shieldCd <= 0) {
+          e.shieldCd = 0.45;
+          damageEnemy(e, 4 + p.shield * 2, true);
+          burst(sx, sy, 3, "#7df9ff", 120);
+        }
+      }
     }
   }
 
@@ -652,6 +763,7 @@
     }
 
     updateWeapon(dt);
+    updateShield(dt);
     updateBullets(dt);
     updateEnemies(dt);
     if (state.mode !== "playing") return;
@@ -728,6 +840,18 @@
       b.y += b.vy * dt;
       b.life -= dt;
       let gone = b.life <= 0;
+      if (!gone && p.shield) {
+        const info = shieldInfo(p);
+        const pts = shieldPoints(p, info);
+        for (let k = 0; k < pts.length; k++) {
+          if (Math.hypot(b.x - pts[k][0], b.y - pts[k][1]) < info.orbR + b.r) {
+            burst(b.x, b.y, 4, "#7df9ff", 130);
+            Sound.hit();
+            gone = true;
+            break;
+          }
+        }
+      }
       if (!gone && Math.hypot(b.x - p.x, b.y - p.y) < p.r + b.r) {
         hurtPlayer(b.dmg);
         gone = true;
@@ -748,6 +872,7 @@
 
       e.flash = Math.max(0, e.flash - dt);
       e.hitCd = Math.max(0, e.hitCd - dt);
+      e.shieldCd = Math.max(0, e.shieldCd - dt);
       e.rot += dt * 1.4;
 
       const dx = p.x - e.x;
@@ -956,6 +1081,46 @@
     ctx.stroke();
   }
 
+  function drawShield() {
+    const p = run.player;
+    if (!p.shield) return;
+    const info = shieldInfo(p);
+    const pts = shieldPoints(p, info);
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, info.radius, 0, TAU);
+    ctx.strokeStyle = "rgba(125,249,255,0.10)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    for (let i = 0; i < pts.length; i++) {
+      const sx = pts[i][0];
+      const sy = pts[i][1];
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, info.orbR + 9, 0, TAU);
+      ctx.fillStyle = "rgba(125,249,255,0.09)";
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(p.shieldAng * 2 + i);
+      poly(0, 0, info.orbR, 6, 0);
+      ctx.fillStyle = "rgba(13,43,51,0.92)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#7df9ff";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-info.orbR * 0.55, 0);
+      ctx.lineTo(info.orbR * 0.55, 0);
+      ctx.strokeStyle = "rgba(216,253,255,0.6)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawEnemies() {
     for (let i = 0; i < run.enemies.length; i++) {
       const e = run.enemies[i];
@@ -1096,6 +1261,7 @@
     if (run) {
       drawGems();
       drawAura();
+      drawShield();
       drawEnemies();
       drawPlayer();
       drawBullets();
@@ -1217,6 +1383,10 @@
   });
 
   /* buttons */
+  el.pickTouch.addEventListener("click", () => pickInput("touch"));
+  el.pickKeys.addEventListener("click", () => pickInput("keyboard"));
+  el.inputChange.addEventListener("click", showInputPick);
+
   el.startBtn.addEventListener("click", startRun);
   el.retryBtn.addEventListener("click", startRun);
   el.menuBtn.addEventListener("click", backToMenu);
