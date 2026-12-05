@@ -255,3 +255,54 @@ h1.small{font-size:clamp(24px,7vw,34px)}
   .shop-row{padding:6px 9px}
   .sub{display:none}
 }
+
+/* ---------------- boss health bar ---------------- */
+.bossbar{
+  position:fixed;z-index:6;left:50%;transform:translateX(-50%);
+  top:calc(56px + env(safe-area-inset-top));
+  width:min(560px,86vw);pointer-events:none;
+}
+.boss-meta{
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-size:8px;letter-spacing:.26em;color:#ff9bb0;margin-bottom:4px;text-transform:uppercase;
+}
+.boss-track{
+  position:relative;height:12px;border-radius:3px;overflow:hidden;
+  background:rgba(255,40,80,.12);border:1px solid rgba(255,80,110,.5);
+  box-shadow:0 0 26px -8px rgba(255,47,94,.9);
+}
+.boss-track i{
+  display:block;height:100%;width:100%;
+  background:linear-gradient(90deg,#7d0a24,#ff2f5e 65%,#ff9a3d);
+  transition:width .12s linear;
+}
+
+/* ---------------- gadget hud ---------------- */
+.gadget-hud{
+  position:fixed;z-index:5;
+  right:calc(14px + env(safe-area-inset-right));
+  bottom:calc(22px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;align-items:flex-end;gap:9px;
+}
+.relic-slot{
+  display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;
+  border:1px solid rgba(255,207,92,.55);background:rgba(34,14,8,.82);
+  color:var(--gold);font-size:8px;letter-spacing:.18em;
+  box-shadow:0 0 26px -10px rgba(255,207,92,.9);
+}
+.relic-slot b{font-size:16px;color:#fff3cf;line-height:1}
+.dash-btn{
+  pointer-events:auto;font-family:inherit;font-size:8px;letter-spacing:.16em;font-weight:700;
+  cursor:pointer;width:64px;height:64px;border-radius:50%;
+  color:#04222a;
+  background:radial-gradient(circle at 35% 30%,#c9fdff,#47cfe4);
+  border:1px solid rgba(99,246,255,.75);
+  box-shadow:0 0 24px -6px rgba(99,246,255,.85);
+  transition:filter .12s,transform .1s;
+}
+.dash-btn:active{transform:scale(.95)}
+.dash-btn.cooling{filter:grayscale(.75) brightness(.55)}
+@media (max-height:520px){
+  .bossbar{top:calc(48px + env(safe-area-inset-top))}
+  .dash-btn{width:54px;height:54px}
+}
