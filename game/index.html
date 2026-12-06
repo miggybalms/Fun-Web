@@ -26,6 +26,7 @@
       <div class="wave" id="hudWave">WAVE 1</div>
     </div>
     <div class="hud-right">
+      <button id="pauseBtn" class="icon-btn" type="button" title="Pause" aria-label="Pause">PAUSE</button>
       <button id="muteBtn" class="icon-btn" type="button" title="Toggle sound" aria-label="Toggle sound">SND&#8202;ON</button>
     </div>
   </div>
@@ -36,7 +37,7 @@
   </div>
 
   <div class="gadget-hud">
-    <div class="relic-slot" id="relicSlot" hidden><b>&Omega;</b><span>OMEGA LASER</span></div>
+    <div class="relic-slot" id="relicSlot" hidden><div class="relic-icons" id="relicIcons"></div></div>
     <button class="dash-btn" id="dashBtn" type="button" hidden>DASH</button>
   </div>
 
@@ -86,6 +87,7 @@
       <p class="eyebrow">Level up</p>
       <h2 class="pick-title">CHOOSE A BOON</h2>
       <div class="cards" id="cards"></div>
+      <button class="reroll-btn" id="rerollBtn" type="button" hidden>REROLL (0)</button>
     </div>
   </section>
 

@@ -66,13 +66,14 @@ canvas#game{display:block;position:fixed;inset:0;width:100%;height:100%}
 }
 .timer{font-size:22px;letter-spacing:.1em;color:#fff;text-shadow:0 0 16px rgba(99,246,255,.45);line-height:1}
 .wave{font-size:9px;letter-spacing:.3em;color:var(--dim);margin-top:5px}
-.hud-right{display:flex;justify-content:flex-end;width:min(320px,48vw);pointer-events:none}
+.hud-right{display:flex;justify-content:flex-end;gap:8px;width:min(320px,48vw);pointer-events:none}
 .icon-btn{
   pointer-events:auto;font-family:inherit;font-size:10px;letter-spacing:.14em;
   color:var(--ink);background:rgba(10,14,24,.72);border:1px solid rgba(255,255,255,.16);
   border-radius:7px;padding:8px 10px;cursor:pointer;
 }
 .icon-btn:hover{border-color:rgba(99,246,255,.6);color:var(--cyan)}
+.icon-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(255,207,92,.1)}
 
 /* ---------------- joystick ---------------- */
 .stick{
@@ -142,7 +143,16 @@ h1.small{font-size:clamp(24px,7vw,34px)}
   font-size:9px;letter-spacing:.28em;color:var(--dim);margin:0 0 8px;text-transform:uppercase;
 }
 .shop-head small{letter-spacing:.06em;color:#5c6478;font-size:9px;text-transform:none}
-.shop{display:grid;gap:7px;margin-bottom:18px}
+.shop{
+  display:grid;gap:7px;margin-bottom:18px;
+  max-height:min(44vh,330px);overflow-y:auto;overscroll-behavior:contain;
+  padding-right:5px;touch-action:pan-y;
+  scrollbar-width:thin;scrollbar-color:#2c3a5c transparent;
+}
+.shop::-webkit-scrollbar{width:6px}
+.shop::-webkit-scrollbar-track{background:rgba(255,255,255,.03);border-radius:3px}
+.shop::-webkit-scrollbar-thumb{background:#26324e;border-radius:3px}
+.shop::-webkit-scrollbar-thumb:hover{background:#3d5180}
 .shop-row{
   display:grid;grid-template-columns:1fr auto;
   align-items:center;gap:10px;text-align:left;
@@ -155,6 +165,8 @@ h1.small{font-size:clamp(24px,7vw,34px)}
   font-style:normal;font-size:9px;letter-spacing:.1em;color:var(--dim);margin-left:6px;
 }
 .shop-row .s-desc{display:block;font-size:9px;color:#78839a;letter-spacing:.05em;margin-top:3px}
+.shop-row.maxed{opacity:.7}
+.shop-row.maxed .s-name em{color:var(--gold);letter-spacing:.16em}
 .buy{
   font-family:inherit;font-size:10px;letter-spacing:.1em;cursor:pointer;
   padding:7px 10px;border-radius:8px;white-space:nowrap;
@@ -242,11 +254,45 @@ h1.small{font-size:clamp(24px,7vw,34px)}
 .card .c-lv{
   position:absolute;top:12px;right:12px;font-size:8px;letter-spacing:.16em;color:#5f6a80;
 }
+.card .c-icon.relic-icon{background:linear-gradient(135deg,#ff4d6d,var(--gold));color:#2a0708}
+.card.boss-card{
+  border-color:rgba(255,207,92,.55);
+  background:linear-gradient(180deg, rgba(58,10,24,.92), rgba(16,9,14,.96));
+  box-shadow:inset 0 0 0 1px rgba(255,207,92,.16);
+}
+.card.boss-card:hover,.card.boss-card:focus-visible{
+  border-color:var(--gold);
+  box-shadow:0 16px 40px -22px rgba(255,77,109,.95), inset 0 0 0 1px rgba(255,207,92,.45);
+}
+.card.boss-card .c-lv{color:var(--gold)}
+.reroll-btn{
+  margin-top:14px;font-family:inherit;font-size:10px;letter-spacing:.2em;cursor:pointer;
+  padding:9px 18px;border-radius:9px;white-space:nowrap;
+  color:var(--gold);background:rgba(255,207,92,.08);
+  border:1px solid rgba(255,207,92,.45);
+  transition:background .14s,border-color .14s,color .14s,transform .1s;
+}
+.reroll-btn:hover:not(:disabled){background:rgba(255,207,92,.18);border-color:var(--gold)}
+.reroll-btn:active:not(:disabled){transform:scale(.97)}
+.reroll-btn:disabled{color:#565d70;border-color:rgba(255,255,255,.12);background:transparent;cursor:not-allowed}
 .row-btns{display:block}
 @media (min-width:520px){
   .row-btns{display:flex;gap:10px}
   .row-btns .big-btn{margin-top:0}
   .row-btns .big-btn.ghost{margin-top:0;flex:0 0 38%}
+}
+
+@media (max-height:760px){
+  .shop{max-height:34vh}
+}
+
+@media (max-height:600px){
+  .sub{display:none}
+  h1{font-size:clamp(24px,7vw,32px)}
+  .eyebrow{margin-bottom:6px}
+  .stats{margin-bottom:10px}
+  .shop{max-height:30vh}
+  .hint{display:none}
 }
 
 @media (max-height: 520px){
@@ -290,7 +336,15 @@ h1.small{font-size:clamp(24px,7vw,34px)}
   color:var(--gold);font-size:8px;letter-spacing:.18em;
   box-shadow:0 0 26px -10px rgba(255,207,92,.9);
 }
-.relic-slot b{font-size:16px;color:#fff3cf;line-height:1}
+.relic-icons{display:flex;gap:6px;align-items:center}
+.relic-chip{
+  display:flex;align-items:center;gap:4px;
+  padding:4px 7px;border-radius:7px;
+  border:1px solid var(--c);background:rgba(10,8,16,.85);
+  box-shadow:0 0 16px -8px var(--c);
+}
+.relic-chip b{font-size:13px;line-height:1;color:var(--c)}
+.relic-chip em{font-style:normal;font-size:8px;letter-spacing:.08em;color:#cfd7e8}
 .dash-btn{
   pointer-events:auto;font-family:inherit;font-size:8px;letter-spacing:.16em;font-weight:700;
   cursor:pointer;width:64px;height:64px;border-radius:50%;
